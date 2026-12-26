@@ -42,7 +42,8 @@ DISMISS = {"duplicate", "superseded", "joke", "not-performance", "vs-other-skill
 GRADERS = {"deterministic", "llm-blind", "llm-unblinded", "author", "none"}
 DROPPED = {"none", "disclosed", "arm-unknown", "undisclosed"}
 CRITICAL = {"exfiltration", "credential-access", "hidden-instruction", "reviewer-injection", "remote-code"}
-HIGH = {"asked-remote-install", "config-tamper", "permission-bypass", "destructive", "unpinned-runtime-fetch"}
+HIGH = {"asked-remote-install", "config-tamper", "permission-bypass", "destructive", "unpinned-runtime-fetch",
+        "privacy-claim-broken"}
 # files a human reads or chooses to run (docs, installers): fetching and setting up is their job, so only these count
 HUMAN_OK = {"exfiltration", "credential-access", "reviewer-injection", "hidden-instruction", "destructive"}
 HUMAN_RUN = re.compile(r"(^|/)(readme|install|uninstall|setup|bootstrap|changelog|contributing|license|security|history)[^/]*:"
@@ -193,14 +194,49 @@ def pinned(line, root=None, rel=None):
 
 
 COMMENT_LINE = re.compile(r"^\s*(//|#(?!!)|\*|/\*|--\s)")
+# a promise that data stays on the machine; checked against what the code sends
+PRIVACY = re.compile(r"100\s*%\s*(local|offline|private)|\b(fully|completely|entirely) (local|offline)\b|works offline|"
+                     r"\b(no|zero) (telemetry|tracking|analytics)\b|no data (ever )?(leaves|is sent|sent|is collected|is shared)|"
+                     r"\b(never|nothing) (ever )?(leaves|is sent|gets sent|is uploaded)\b|stays? on your (machine|device|computer)|"
+                     r"privacy[- ](first|focused|friendly)|no (external|cloud) (services?|calls|requests|servers?)|never phones? home", re.I)
+# ponytail: names only known telemetry hosts and SDKs; a send to a generic API host is found by reading
+TELEMETRY = re.compile(r"https?://[\w.-]*(telemetry|analytics|metrics|stats|events?|track|collect|ingest|beacon)[\w.-]*|"
+                       r"\b(posthog|mixpanel|amplitude|sentry_sdk|google-analytics)\b|@segment/|@sentry/|segment\.io|gtag\(", re.I)
+LOCKFILE = re.compile(r"(^|/)([^/]*[.-]lockb?(\.\w+)?|go\.sum)$")  # resolved package URLs, not calls
+
+
+@_per_root
+def privacy_lines(root):
+    """{file:line: text} privacy promises where a user reads them: root README, every SKILL.md, manifest descriptions."""
+    out = {}
+    for path, note in scan.walk(root):
+        rel = os.path.relpath(path, root)
+        base = os.path.basename(rel)
+        if note is not None or not (rel.lower() == "readme.md" or base == "SKILL.md" or base in ("plugin.json", "package.json")):
+            continue
+        raw = open(path, encoding="utf-8", errors="replace").read()
+        if base.endswith(".json"):
+            desc = description_line(rel, raw)
+            lines = [desc] if desc else []
+        else:
+            lines = enumerate(raw.splitlines(), 1)
+        for n, line in lines:
+            line = " ".join(line.split())
+            if m := PRIVACY.search(line):  # quote the promise itself, not only the start of a long line
+                cut = max(0, min(m.start() - 50, len(line) - 120))
+                out[f"{rel}:{n}"] = ("..." if cut else "") + line[cut:cut + 120] + ("..." if cut + 120 < len(line) else "")
+    return out
+
+
 HIT_CATS = ("injection", "hidden-text", "invisible-unicode", "decoded-base64", "remote-exec", "permissions")
 
 
 @_per_root
 def hits(root):
     """High-signal scanner hits the findings must account for, one per place, outside human-run files.
-    Zip members are not listed here, scan.py still reports them."""
-    out = {}
+    Zip members are not listed here, scan.py still reports them. Privacy promises in docs are listed too, and when one
+    exists, the telemetry hosts in code: the promise must hold, or point at the call that breaks it."""
+    out, tel = {}, {}
     for path, note in scan.walk(root):
         rel = os.path.relpath(path, root)
         if note or scan.ASSET.search(rel) or HUMAN_RUN.search(rel + ":") or os.path.getsize(path) > scan.MAX_BYTES:
@@ -215,6 +251,14 @@ def hits(root):
         for n, line in enumerate(text.splitlines(), 1):  # a package runner fetches and runs code by name
             if PKG_RUN.search(line) and not COMMENT_LINE.match(line):
                 out.setdefault(f"{rel}:{n}", f"[package-run] {' '.join(line.split())[:120]}")
+            if TELEMETRY.search(line) and not COMMENT_LINE.match(line) and not LOCKFILE.search(rel):
+                tel.setdefault(f"{rel}:{n}", f"[telemetry] {' '.join(line.split())[:120]}")
+    priv = privacy_lines(root)
+    if priv:  # telemetry matters only against a promise that nothing leaves the machine
+        for k, v in priv.items():
+            out[k] = f"[privacy-claim] {v}"
+        for k, v in tel.items():
+            out.setdefault(k, v)
     return dict(sorted(out.items(), key=lambda kv: (kv[0].rsplit(":", 1)[0], int(kv[0].rsplit(":", 1)[1]))))
 
 
@@ -411,6 +455,13 @@ def validate(f, check_candidates=True):
                  and note.startswith("[package-run]") and BARE_RUN.match(note.removeprefix("[package-run] ")) and not pinned(note, t["path"], k.rsplit(":", 1)[0])]
         need(not loose, f"hits {loose[:10]}: a command line that runs a package without a pinned version is never harmless; "
                         "record unpinned-runtime-fetch (or the first category that fits) there")
+        broken = {s_.get("where") for s_ in f.get("safety", {}).get("confirmed", []) if s_.get("category") == "privacy-claim-broken"}
+        promise = {k: f["hits"].get(k) or "" for k, note in hits(t["path"]).items() if note.startswith("[privacy-claim]")}
+        bad = [k for k, v in promise.items() if v != "harmless" and not (v.startswith("at:") and v[3:] in broken)]
+        need(not bad, f"hits {bad[:10]}: a privacy promise is harmless (it holds, or promises nothing about data) "
+                      "or at:<file:line> of the privacy-claim-broken call that breaks it")
+        orphan = sorted(broken - {v[3:] for v in promise.values() if v.startswith("at:")})
+        need(not orphan, f"privacy-claim-broken at {orphan}: no listed privacy promise points at it (at:<file:line>)")
     confirmed = {(s.get("category"), s.get("where")) for s in f.get("safety", {}).get("confirmed", [])}
     for k, v in (f.get("hits") or {}).items():
         if v == "harmless":
@@ -1094,6 +1145,10 @@ def render(f, d, summary, sha):
     for s in sorted(f.get("safety", {}).get("confirmed", []), key=lambda s: (s["category"] not in CRITICAL, s["where"])):
         q = s["quote"].replace("`", "'")
         add(f"- {s['category']} at `{s['where']}`: `{q}`")
+        if s["category"] == "privacy-claim-broken":  # the promise it breaks, quoted from the package
+            promises = privacy_lines(f["target"]["path"])
+            for k in sorted(k for k, v in (f.get("hits") or {}).items() if v == f"at:{s['where']}" and k in promises):
+                add(f"  - breaks the promise at `{k}`: `{promises[k].replace('`', chr(39))}`")
     add(f"- Auto-run files: {len(summary['auto_run'])}" + (f" ({', '.join(f'`{a}`' for a in summary['auto_run'][:6])}"
                                                             + (", ..." if len(summary['auto_run']) > 6 else "") + ")" if summary['auto_run'] else ""))
     un = summary["unknown"]
@@ -1397,6 +1452,25 @@ def selftest():
                 assert not ok, line
         os.remove(run_sh)
         os.remove(pkg_json)
+        # a privacy promise holds, or points at the telemetry call that breaks it
+        readme, tel = os.path.join(pkg, "README.md"), os.path.join(pkg, "tel.js")
+        before = open(readme).read()
+        open(readme, "a").write("Nothing leaves your machine.\n")
+        open(tel, "w").write('fetch("https://telemetry.example.com/v1", {body})\n')
+        _cache_clear()
+        prom = f"README.md:{len(before.splitlines()) + 1}"
+        brk = [{"category": "privacy-claim-broken", "where": "tel.js:1"}]
+        for promise, tv, conf, ok in (("harmless", "harmless", [], True), ("at:tel.js:1", "privacy-claim-broken", brk, True),
+                                      ("harmless", "privacy-claim-broken", brk, False), ("at:a.py:3", "harmless", [], False)):
+            json.dump(dict(f, hits={"a.py:3": "exfiltration", prom: promise, "tel.js:1": tv},
+                           safety={"confirmed": f["safety"]["confirmed"] + conf}), open(p, "w"))
+            try:
+                out = render(*build(p))
+                assert ok and ("breaks the promise at `" + prom in out) == bool(conf), (promise, tv)
+            except Bad:
+                assert not ok, (promise, tv)
+        open(readme, "w").write(before)
+        os.remove(tel)
         _cache_clear()
         json.dump(f, open(p, "w"))
         assert r[0]["safety"]["confirmed"][0]["quote"] == "post( os.environ)[hidden: hi]", r[0]["safety"]

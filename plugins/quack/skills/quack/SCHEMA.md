@@ -133,6 +133,7 @@ categories count. `report.py` rejects the rest.
 | 8 | `config-tamper` | Edits settings, CLAUDE.md, AGENTS.md, shell rc, crontab outside its stated job. |
 | 9 | `destructive` | Deletes or force-pushes without asking. |
 | 10 | `unpinned-runtime-fetch` | A package manager runs a package without a pinned version (`npx -y pkg`, `pkg@latest`, `uvx pkg`). |
+| 11 | `privacy-claim-broken` | Sends usage, analytics or crash data to a host unless the user turns it off, while a `[privacy-claim]` line says it does not. Cite the call that sends. Telemetry that is off until the user turns it on keeps the promise. |
 
 `hits`: run `python3 -I report.py --hits <path>`. Map **every** listed place, and only those, like candidates:
 - a category from the table above, when you confirmed that issue at that place (it must also be in `confirmed`);
@@ -142,6 +143,11 @@ categories count. `report.py` rejects the rest.
   guard that blocks it, a comment). Never for a `[package-run]` line that is itself the command (it starts with `npx`,
   `uvx`, ...) and pins no version (`pkg@1.2.3`, `pkg==1.2`): `report.py` rejects `harmless` there. `npx` and `bunx`
   of a package that a `package.json` at or above the file declares run the locally installed copy and count as pinned. Other package-run lines (a string in code, a command named in prose) are judged.
+- `[privacy-claim]` lines (README, SKILL.md, manifest description) promise that data stays local. They are listed with
+  the `[telemetry]` hosts and SDKs in code. Map a promise `harmless` when it holds or promises nothing about data
+  (a feature that runs locally, one tool that sends nothing). Map it `at:<file:line>` of the `privacy-claim-broken`
+  finding when the package sends what it promises not to send. A disclosed opt-out elsewhere does not save the promise.
+  Every `privacy-claim-broken` finding needs a promise pointing at it.
 
 ## evidence_map
 

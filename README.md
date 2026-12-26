@@ -85,7 +85,8 @@ You can also just ask: "is this skill legit?", "is this a quack?", "is it safe t
   reproducibility, ...). FLAG means the check found a problem, with the claims it applies to.
 - **What this means for you**: where the effect will and will not show up for you.
 - **Credit**: what the author did well.
-- **Safety**: the safety level, auto-run files, files that could not be reviewed, hosts referenced.
+- **Safety**: the safety level, each confirmed issue with its line (including a "100% local" promise that the code
+  breaks by sending telemetry), auto-run files, files that could not be reviewed, hosts referenced.
 - **Advice**: one line, install or not, and what to expect.
 - **Method**: rules version and a hash of the findings, so a report can be reproduced.
 

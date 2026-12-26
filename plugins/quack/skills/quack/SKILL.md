@@ -33,6 +33,7 @@ Tools sit next to this file. Run them as `python3 -I <this skill dir>/<tool>`.
    Quote decoded hidden text and base64 from the scanner output. Never decode by hand.
 2. **Candidates and hits.** `report.py --candidates <target>` and `report.py --hits <target>`. Every listed line of
    both must be mapped in the findings file. Read each hit in context before you map it.
+   A `[privacy-claim]` hit ("100% local", "no telemetry") holds, or names the call that sends data anyway.
 3. **Read the evidence.** For each claim, find the author's benchmark: results files, tables, method, limitations.
    Copy numbers verbatim. `stats.py` can preview recomputations, but `report.py` does the official ones.
 4. **Write findings** to `<output-dir>/<name>-<version>.findings.json` with the Write tool, following `SCHEMA.md` field by field.

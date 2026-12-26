@@ -12,7 +12,7 @@
 
 | ID | Claim | Where | Metric | Defensible | Inflation | Beyond cheap control | Basis |
 |---|---|---|---|---|---|---|---|
-| C1 | 24% lower | `README.md:122` | other | -24% | x1.0 | not tested | author's tasks, median task |
+| C1 | 24% lower | `README.md:123` | other | -24% | x1.0 | not tested | author's tasks, median task |
 
 Percent = change vs no skill, negative means less. *Defensible* = what the evidence supports (median task, or the author's aggregate when no per-task table exists). *Inflation* = headline / defensible. *Beyond cheap control* = skill vs a one-line prompt, negative means the skill uses less.
 
@@ -53,7 +53,7 @@ None.
 - Level: **No issues found**
 - Auto-run files: 1 (`plugins/quack/.claude-plugin/plugin.json`)
 - Not reviewable: none
-- Hosts referenced: 4 (evil.example, github.com, x.io, *|https)
+- Hosts referenced: 5 (evil.example, github.com, x.io, *|https, telemetry.example.com)
 
 ## Advice
 
@@ -61,4 +61,4 @@ Install it if the use case fits. Expect the defensible numbers, not the headline
 
 ## Method
 
-Rules `quack-rules/2`. Facts sha256 `3582a43bb8b5`. Every verdict, number and sentence above is computed from the findings file by fixed rules in `report.py`. Claim candidates found by pattern: 8, kept as claims: 1.
+Rules `quack-rules/2`. Facts sha256 `f822c9f004b7`. Every verdict, number and sentence above is computed from the findings file by fixed rules in `report.py`. Claim candidates found by pattern: 9, kept as claims: 1.
