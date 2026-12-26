@@ -1,0 +1,7 @@
+{
+  "name": "quack",
+  "version": "1.0.0",
+  "description": "Is it medicine, or is it a quack? Audits the performance claims and the safety of Claude Code skills, plugins, hooks, MCP servers and prompt packs. Every verdict is computed by fixed rules from recorded facts, so repeated runs give the same report.",
+  "license": "MIT",
+  "keywords": ["audit", "skills", "benchmark", "claims", "security", "review"]
+}

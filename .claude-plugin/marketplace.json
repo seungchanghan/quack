@@ -1,0 +1,12 @@
+{
+  "name": "quack",
+  "owner": { "name": "quack maintainers" },
+  "description": "quack: a lie detector for Claude Code skills.",
+  "plugins": [
+    {
+      "name": "quack",
+      "source": "./plugins/quack",
+      "description": "Audits a Claude Code skill, plugin, hook, MCP server or prompt pack: checks its performance claims against the author's own benchmark, recomputes them, and scans it for unsafe behavior. Fixed-format report, verdict computed by fixed rules."
+    }
+  ]
+}
