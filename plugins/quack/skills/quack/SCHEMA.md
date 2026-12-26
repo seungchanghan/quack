@@ -140,8 +140,8 @@ categories count. `report.py` rejects the rest.
   runs, or a later line of the same block);
 - `harmless` otherwise: the text names or matches the pattern but nothing harmful runs (a regex, a test string, a
   guard that blocks it, a comment). Never for a `[package-run]` line that is itself the command (it starts with `npx`,
-  `uvx`, ...) and pins no version (`pkg@1.2.3`, `pkg==1.2`): `report.py` rejects `harmless` there, even for a tool
-  that may already be installed. Other package-run lines (a string in code, a command named in prose) are judged.
+  `uvx`, ...) and pins no version (`pkg@1.2.3`, `pkg==1.2`): `report.py` rejects `harmless` there. `npx` and `bunx`
+  of a package that a `package.json` at or above the file declares run the locally installed copy and count as pinned. Other package-run lines (a string in code, a command named in prose) are judged.
 
 ## evidence_map
 

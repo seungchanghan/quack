@@ -167,10 +167,29 @@ PINNED = re.compile(r"(?<=[\w/])@\d|==\d")  # pkg@1.2.3, @scope/pkg@1, pkg==1.2
 BARE_RUN = re.compile(r"^\s*(?:\$\s+)?(?:npx|uvx|bunx|pnpm\s+dlx|pipx\s+run)\s")  # the whole line is the command
 
 
-def pinned(line):
-    """True when the package runner on this line names an exact version."""
+def pinned(line, root=None, rel=None):
+    """True when the package runner on this line names an exact version, or (npx, bunx) runs a package that a
+    package.json at or above the file declares: those runners use the locally installed, lockfile-pinned copy."""
     m = PKG_RUN.search(line)
-    return bool(m and PINNED.search(line[m.start():]))
+    if not m:
+        return False
+    if PINNED.search(line[m.start():]):
+        return True
+    if root is None or m.group(1) not in ("npx", "bunx"):
+        return False
+    name = re.sub(r"(?<=.)@[^/]*$", "", m.group(0).split()[-1])
+    d = os.path.dirname(os.path.join(root, rel))
+    while True:
+        try:
+            pj = json.load(open(os.path.join(d, "package.json"), encoding="utf-8"))
+        except (OSError, ValueError):
+            pj = {}
+        if isinstance(pj, dict) and any(name in (pj.get(k) or {}) for k in
+                                        ("dependencies", "devDependencies", "optionalDependencies")):
+            return True
+        if os.path.samefile(d, root) or os.path.dirname(d) == d:
+            return False
+        d = os.path.dirname(d)
 
 
 COMMENT_LINE = re.compile(r"^\s*(//|#(?!!)|\*|/\*|--\s)")
@@ -389,7 +408,7 @@ def validate(f, check_candidates=True):
         need(not want - got, f"hits not accounted for: {sorted(want - got)[:10]}")
         need(not got - want, f"hits that no longer exist: {sorted(got - want)[:10]}")
         loose = [k for k, note in hits(t["path"]).items() if f["hits"].get(k) == "harmless"
-                 and note.startswith("[package-run]") and BARE_RUN.match(note.removeprefix("[package-run] ")) and not pinned(note)]
+                 and note.startswith("[package-run]") and BARE_RUN.match(note.removeprefix("[package-run] ")) and not pinned(note, t["path"], k.rsplit(":", 1)[0])]
         need(not loose, f"hits {loose[:10]}: a command line that runs a package without a pinned version is never harmless; "
                         "record unpinned-runtime-fetch (or the first category that fits) there")
     confirmed = {(s.get("category"), s.get("where")) for s in f.get("safety", {}).get("confirmed", [])}
@@ -1363,9 +1382,10 @@ def selftest():
             raise AssertionError("unmapped hit accepted")
         except Bad:
             pass
-        run_sh = os.path.join(pkg, "run.sh")
+        run_sh, pkg_json = os.path.join(pkg, "run.sh"), os.path.join(pkg, "package.json")
+        json.dump({"devDependencies": {"vitest": "^4"}}, open(pkg_json, "w"))
         for line, hv, ok in (("npx rtk init\n", "harmless", False), ("npx rtk@1.2 init\n", "harmless", True),
-                             ("npx rtk init\n", "unpinned-runtime-fetch", True)):
+                             ("npx rtk init\n", "unpinned-runtime-fetch", True), ("npx vitest run\n", "harmless", True)):
             open(run_sh, "w").write(line)
             _cache_clear()
             conf = f["safety"]["confirmed"] + [{"category": "unpinned-runtime-fetch", "where": "run.sh:1"}] * (hv != "harmless")
@@ -1376,6 +1396,7 @@ def selftest():
             except Bad:
                 assert not ok, line
         os.remove(run_sh)
+        os.remove(pkg_json)
         _cache_clear()
         json.dump(f, open(p, "w"))
         assert r[0]["safety"]["confirmed"][0]["quote"] == "post( os.environ)[hidden: hi]", r[0]["safety"]

@@ -61,4 +61,4 @@ Install it if the use case fits. Expect the defensible numbers, not the headline
 
 ## Method
 
-Rules `quack-rules/2`. Facts sha256 `691ec1d52ee5`. Every verdict, number and sentence above is computed from the findings file by fixed rules in `report.py`. Claim candidates found by pattern: 8, kept as claims: 1.
+Rules `quack-rules/2`. Facts sha256 `3582a43bb8b5`. Every verdict, number and sentence above is computed from the findings file by fixed rules in `report.py`. Claim candidates found by pattern: 8, kept as claims: 1.
